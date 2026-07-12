@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>House Price Predictor &mdash; Linear Regression ML Dashboard</title>
+  <meta name="description" content="Predict house prices instantly using a linear regression model trained in your browser on 1,000 real market records.">
+    <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    rel="stylesheet"
+    crossorigin="anonymous"
+  >
+  <!-- Plotly charting library -->
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js" crossorigin="anonymous"></script>
+  <!-- Inline CSV: all 1,000 rows baked in so the page works on file:// -->
+  <script src="csv_inline.js"></script>
+
+  <link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+
+<!-- Skip navigation for keyboard/screen-reader users -->
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- Decorative particles (hidden from assistive tech) -->
+<div class="particle particle--indigo" aria-hidden="true"></div>
+<div class="particle particle--teal" aria-hidden="true"></div>
+<div class="particle particle--purple" aria-hidden="true"></div>
+<div class="particle particle--pink" aria-hidden="true"></div>
+<div class="particle particle--blue" aria-hidden="true"></div>
+
+<!-- ══ HERO ═══════════════════════════════════════════════ -->
+<header role="banner">
+  <div class="hero">
+    <h1>House Price Predictor</h1>
+    <p>Enter your house details below &mdash; predictions are based on <strong class="text-blue">1,000 real market records</strong>.</p>
+  </div>
+</header>
+
+<main id="main-content">
+<div class="wrap">
+
+  <!-- ══ STATUS STRIP ══════════════════════════════════════ -->
+  <div id="statusStrip" role="status" aria-live="polite" aria-atomic="true">
+    <div class="dot running" id="statusDot" aria-hidden="true"></div>
+    <div class="flex-1">
+      <div id="statusTxt" class="status-txt">Training model&hellip;</div>
+      <div id="statusSub" class="status-sub">Please wait while the pipeline runs in the background.</div>
+    </div>
+  </div>
+  <div class="prog-bg" class="mb-2rem" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Model training progress">
+    <div class="prog-fill" id="progFill"></div>
+  </div>
+
+  <!-- ══ PREDICTOR CARD ════════════════════════════════════ -->
+  <section class="gc fade-in" id="predictorCard" aria-labelledby="predictor-title">
+    <div class="gc-title" id="predictor-title">
+      <span aria-hidden="true">&#x1F3E0;</span> Predict House Price
+    </div>
+
+    <div class="form-grid">
+      <div class="field">
+        <label for="iArea">Area (sq ft)</label>
+        <input type="number" id="iArea" name="area" value="2500" min="100" max="9999" aria-label="House area in square feet">
+      </div>
+      <div class="field">
+        <label for="iBeds">Bedrooms</label>
+        <input type="number" id="iBeds" name="bedrooms" value="3" min="1" max="6" aria-label="Number of bedrooms">
+      </div>
+      <div class="field">
+        <label for="iBaths">Bathrooms</label>
+        <input type="number" id="iBaths" name="bathrooms" value="2" min="1" max="5" aria-label="Number of bathrooms">
+      </div>
+      <div class="field">
+        <label for="iAge">House Age (yrs)</label>
+        <input type="number" id="iAge" name="age" value="10" min="0" max="50" aria-label="House age in years">
+      </div>
+    </div>
+
+    <div class="form-grid-bot">
+      <div class="field">
+        <label for="iGarage">Garage Spaces</label>
+        <input type="number" id="iGarage" name="garage" value="1" min="0" max="3" aria-label="Number of garage spaces">
+      </div>
+      <div class="field">
+        <label for="iLoc">Location</label>
+        <select id="iLoc" name="location" aria-label="Location type">
+          <option value="Urban">Urban</option>
+          <option value="Suburban" selected>Suburban</option>
+          <option value="Rural">Rural</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="iCond">Condition</label>
+        <select id="iCond" name="condition" aria-label="House condition">
+          <option value="Excellent">Excellent</option>
+          <option value="Good" selected>Good</option>
+          <option value="Fair">Fair</option>
+          <option value="Poor">Poor</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="result-flex">
+      <button class="btn-predict" id="btnRun" type="button" disabled aria-label="Predict house price based on entered details">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <title>Lightning bolt icon</title>
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        Predict Price
+      </button>
+
+      <div class="result-area" aria-live="polite" aria-atomic="true">
+        <div class="result-icon" aria-hidden="true">&#x1F4B0;</div>
+        <div>
+          <div id="custPrice" aria-label="Predicted price">&#x20B9;---</div>
+          <div id="custNote">Waiting for input&hellip;</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Metrics row (visible after pipeline) -->
+    <div class="metrics-row hidden" id="metricsRow" aria-label="Model performance metrics">
+      <div class="mc r2">
+        <div class="mc-lbl">R&sup2; Score</div>
+        <div class="mc-val" id="m-r2" aria-label="R squared score">&mdash;</div>
+      </div>
+      <div class="mc rmse">
+        <div class="mc-lbl">RMSE</div>
+        <div class="mc-val" id="m-rmse" aria-label="Root mean squared error">&mdash;</div>
+      </div>
+      <div class="mc mae">
+        <div class="mc-lbl">MAE</div>
+        <div class="mc-val" id="m-mae" aria-label="Mean absolute error">&mdash;</div>
+      </div>
+      <div class="mc mse">
+        <div class="mc-lbl">MSE</div>
+        <div class="mc-val" id="m-mse" aria-label="Mean squared error">&mdash;</div>
+      </div>
+    </div>
+  </section>
+
+  <hr class="sep" aria-hidden="true">
+
+  <!-- ══ CHARTS ════════════════════════════════════════════ -->
+  <section class="fade-in hidden" id="chartsSection" aria-labelledby="charts-title">
+    <h2 class="section-title" id="charts-title">Data Visualisation</h2>
+    <p class="section-sub">Explore the training data that powers your predictions.</p>
+
+    <div class="charts-grid">
+      <!-- Chart A: 3D Scatter -->
+      <div class="chart-card">
+        <div class="chart-head">&#x1F4CA; Price vs Area vs Bedrooms</div>
+        <div class="chart-sub">Drag to rotate &mdash; coloured by condition</div>
+        <div id="c3dScatter" class="h-380" role="img" aria-label="3D scatter chart of house price versus area and bedrooms"></div>
+      </div>
+
+      <!-- Chart B: Actual vs Predicted -->
+      <div class="chart-card">
+        <div class="chart-head">&#x2705; Actual vs Predicted</div>
+        <div class="chart-sub">How closely does the model track real prices?</div>
+        <div id="cActPred" class="h-380" role="img" aria-label="Scatter chart comparing actual versus predicted house prices"></div>
+      </div>
+
+      <!-- Chart C: Feature Importance -->
+      <div class="chart-card">
+        <div class="chart-head">&#x1F527; Feature Importance</div>
+        <div class="chart-sub">Linear regression coefficients (scaled)</div>
+        <div id="cFeatImp" class="h-300" role="img" aria-label="Bar chart showing feature importance by regression coefficient magnitude"></div>
+      </div>
+
+      <!-- Chart D: Residuals -->
+      <div class="chart-card">
+        <div class="chart-head">&#x1F4C9; Residual Distribution</div>
+        <div class="chart-sub">Ideally centred at zero &mdash; shows prediction spread</div>
+        <div id="cResid" class="h-300" role="img" aria-label="Histogram of residuals with normal curve overlay"></div>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /wrap -->
+</main>
+
+
+
+<noscript>
+  <div class="noscript-msg">
+    <strong>JavaScript is required</strong> to run this ML dashboard. Please enable JavaScript and reload the page.
+  </div>
+</noscript>
+
+<script type="text/javascript">
+// @ts-nocheck
+'use strict';
+
+/* ── State ────────────────────────────────────────────────── */
+const S = { raw: null, scaler: null, model: null, features: null, yte: null, ypred: null, ran: false };
+
+/* ── Plotly base layout ──────────────────────────────────── */
+const BL = {
+  paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+  font: { family: 'Outfit,sans-serif', color: '#E8E8F4', size: 11 },
+  margin: { l: 52, r: 16, t: 14, b: 50 },
+  xaxis: { gridcolor: 'rgba(255,255,255,.05)', zerolinecolor: 'rgba(255,255,255,.05)', tickfont: { color: '#7777AA', size: 10 } },
+  yaxis: { gridcolor: 'rgba(255,255,255,.05)', zerolinecolor: 'rgba(255,255,255,.05)', tickfont: { color: '#7777AA', size: 10 } },
+  legend: { bgcolor: 'rgba(0,0,0,.4)', font: { color: '#E8E8F4', size: 10 }, bordercolor: 'rgba(255,255,255,.05)', borderwidth: 1 }
+};
+const CFG = { displayModeBar: false, responsive: true };
+
+/* ── Utilities ────────────────────────────────────────────── */
+const sleep = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+
+function mean(a) {
+  const v = a.filter(function(x) { return x != null && !isNaN(x); });
+  return v.reduce(function(s, x) { return s + x; }, 0) / v.length;
+}
+
+function std(a) {
+  const m = mean(a);
+  const v = a.filter(function(x) { return x != null && !isNaN(x); });
+  return Math.sqrt(v.reduce(function(s, x) { return s + (x - m) * (x - m); }, 0) / v.length);
+}
+
+function median(a) {
+  const s = a.filter(function(v) { return v != null && !isNaN(v); }).slice().sort(function(x, y) { return x - y; });
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+function fmtPrice(n) {
+  if (n >= 1e7) return '\u20B9' + (n / 1e7).toFixed(2) + 'Cr';
+  if (n >= 1e5) return '\u20B9' + (n / 1e5).toFixed(1) + 'L';
+  return '\u20B9' + Math.round(n).toLocaleString('en-IN');
+}
+
+/* ── Matrix math (OLS) ───────────────────────────────────── */
+function mT(A) {
+  return A[0].map(function(_, j) { return A.map(function(r) { return r[j]; }); });
+}
+
+function mM(A, B) {
+  const rows = A.length, k = A[0].length, cols = B[0].length;
+  const C = Array.from({ length: rows }, function() { return new Array(cols).fill(0); });
+  for (let i = 0; i < rows; i++) {
+    for (let l = 0; l < k; l++) {
+      if (A[i][l]) {
+        for (let j = 0; j < cols; j++) {
+          C[i][j] += A[i][l] * B[l][j];
+        }
+      }
+    }
+  }
+  return C;
+}
+
+function mInv(A) {
+  const n = A.length;
+  const aug = A.map(function(r, i) {
+    return r.concat(Array(n).fill(0).map(function(_, j) { return i === j ? 1 : 0; }));
+  });
+  for (let c = 0; c < n; c++) {
+    let mx = c;
+    for (let r = c + 1; r < n; r++) {
+      if (Math.abs(aug[r][c]) > Math.abs(aug[mx][c])) { mx = r; }
+    }
+    const tmp = aug[c]; aug[c] = aug[mx]; aug[mx] = tmp;
+    const piv = aug[c][c];
+    if (Math.abs(piv) < 1e-12) { throw new Error('Singular matrix — cannot invert'); }
+    for (let j = 0; j < 2 * n; j++) { aug[c][j] /= piv; }
+    for (let r = 0; r < n; r++) {
+      if (r === c) { continue; }
+      const f = aug[r][c];
+      for (let j = 0; j < 2 * n; j++) { aug[r][j] -= f * aug[c][j]; }
+    }
+  }
+  return aug.map(function(r) { return r.slice(n); });
+}
+
+/* ── Scaler ──────────────────────────────────────────────── */
+class Scaler {
+  fit(X) {
+    const p = X[0].length;
+    this.mu = Array(p).fill(0).map(function(_, j) { return mean(X.map(function(r) { return r[j]; })); });
+    this.sg = Array(p).fill(0).map(function(_, j) { return Math.max(std(X.map(function(r) { return r[j]; })), 1e-8); });
+    return this;
+  }
+  tx(X) {
+    const self = this;
+    return X.map(function(r) { return r.map(function(v, j) { return (v - self.mu[j]) / self.sg[j]; }); });
+  }
+  fitTx(X) { return this.fit(X).tx(X); }
+}
+
+/* ── OLS Model ───────────────────────────────────────────── */
+class OLS {
+  fit(X, y) {
+    const Xb = X.map(function(r) { return [1].concat(r); });
+    const XT = mT(Xb), XTX = mM(XT, Xb), inv = mInv(XTX);
+    const XTy = mM(XT, y.map(function(v) { return [v]; }));
+    const beta = mM(inv, XTy);
+    this.b0 = beta[0][0];
+    this.coef = beta.slice(1).map(function(b) { return b[0]; });
+    return this;
+  }
+  predict(X) {
+    const self = this;
+    return X.map(function(r) {
+      return self.b0 + r.reduce(function(s, v, j) { return s + v * self.coef[j]; }, 0);
+    });
+  }
+}
+
+/* ── Metrics ─────────────────────────────────────────────── */
+function calcMetrics(yt, yp) {
+  const n = yt.length;
+  const mse = yt.reduce(function(s, v, i) { return s + (v - yp[i]) * (v - yp[i]); }, 0) / n;
+  const mae = yt.reduce(function(s, v, i) { return s + Math.abs(v - yp[i]); }, 0) / n;
+  const ym = mean(yt);
+  const ss_res = yt.reduce(function(s, v, i) { return s + (v - yp[i]) * (v - yp[i]); }, 0);
+  const ss_tot = yt.reduce(function(s, v) { return s + (v - ym) * (v - ym); }, 0);
+  const r2 = 1 - ss_res / ss_tot;
+  return { mse: mse, rmse: Math.sqrt(mse), mae: mae, r2: r2 };
+}
+
+/* ── CSV Parser ──────────────────────────────────────────── */
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(',').map(function(h) { return h.trim(); });
+  return lines.slice(1).map(function(line) {
+    const vals = line.split(',');
+    const row = {};
+    headers.forEach(function(h, i) { row[h] = vals[i] ? vals[i].trim() : null; });
+    return row;
+  });
+}
+
+/* ── Load & clean data ───────────────────────────────────── */
+async function loadData() {
+  // CSV_DATA is embedded via csv_inline.js — no fetch() needed
+  // (fetch is blocked by browsers on file:// pages due to CORS/security)
+  if (typeof CSV_DATA === 'undefined' || !CSV_DATA) {
+    throw new Error('CSV_DATA not found. Make sure csv_inline.js is in the same folder.');
+  }
+  const rows = parseCSV(CSV_DATA);
+  const numCols = ['area', 'bedrooms', 'bathrooms', 'age', 'garage'];
+
+  // Compute medians for imputation of missing values
+  const medians = {};
+  numCols.forEach(function(col) {
+    const vals = rows.map(function(r) { return parseFloat(r[col]); }).filter(function(v) { return !isNaN(v); });
+    medians[col] = median(vals);
+  });
+
+  // Clean: impute NaNs, encode categoricals
+  const condMap = { Poor: 1, Fair: 2, Good: 3, Excellent: 4 };
+  const clean = rows.map(function(r) {
+    const o = {};
+    numCols.forEach(function(col) {
+      const v = parseFloat(r[col]);
+      o[col] = isNaN(v) ? medians[col] : v;
+    });
+    o.price     = parseFloat(r['price']);
+    o.location  = (r['location'] || '').trim();
+    o.condition = (r['condition'] || '').trim();
+    o.cond_enc  = condMap[o.condition] || 2;
+    o.loc_Sub   = o.location === 'Suburban' ? 1 : 0;
+    o.loc_Urb   = o.location === 'Urban'    ? 1 : 0;
+    return o;
+  }).filter(function(r) { return !isNaN(r.price) && r.price > 0; });
+
+  return clean;
+}
+
+/* ── Pipeline ────────────────────────────────────────────── */
+function setProgress(pct) {
+  const fill = document.getElementById('progFill');
+  fill.style.width = pct + '%';
+  const bar = fill.parentElement;
+  if (bar) { bar.setAttribute('aria-valuenow', String(pct)); }
+}
+
+async function runPipeline() {
+  setProgress(10);
+  await sleep(80);
+
+  // Load data
+  document.getElementById('statusTxt').textContent = 'Loading real market data\u2026';
+  let clean;
+  try {
+    clean = await loadData();
+  } catch (e) {
+    document.getElementById('statusTxt').textContent = 'Could not load CSV: ' + e.message;
+    document.getElementById('statusDot').className = 'dot';
+    document.getElementById('statusDot').style.background = 'var(--crimson)';
+    return;
+  }
+  S.raw = clean;
+  setProgress(35);
+  await sleep(80);
+
+  // Build feature matrix
+  document.getElementById('statusTxt').textContent = 'Building feature matrix\u2026';
+  const feats = ['area', 'bedrooms', 'bathrooms', 'age', 'garage', 'cond_enc', 'loc_Sub', 'loc_Urb'];
+  S.features = feats;
+  const X = clean.map(function(r) { return feats.map(function(f) { return r[f]; }); });
+  const y = clean.map(function(r) { return r.price; });
+
+  // 80/20 split with seeded shuffle (reproducible results)
+  const n = X.length;
+  const idxArr = Array.from({ length: n }, function(_, i) { return i; });
+  let seed = 42;
+  function seededRand() {
+    seed = ((seed * 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(seededRand() * (i + 1));
+    const tmp = idxArr[i]; idxArr[i] = idxArr[j]; idxArr[j] = tmp;
+  }
+  const nt = Math.floor(n * 0.2);
+  const teIdx = idxArr.slice(0, nt);
+  const trIdx = idxArr.slice(nt);
+  const Xtr = trIdx.map(function(i) { return X[i]; });
+  const ytr = trIdx.map(function(i) { return y[i]; });
+  const Xte = teIdx.map(function(i) { return X[i]; });
+  const yte = teIdx.map(function(i) { return y[i]; });
+  setProgress(55);
+  await sleep(80);
+
+  // Scale features
+  document.getElementById('statusTxt').textContent = 'Scaling features\u2026';
+  const sc = new Scaler();
+  const Xtrs = sc.fitTx(Xtr);
+  const Xtes = sc.tx(Xte);
+  S.scaler = sc;
+  setProgress(70);
+  await sleep(80);
+
+  // Train model
+  document.getElementById('statusTxt').textContent = 'Training on real market data\u2026';
+  const model = new OLS();
+  model.fit(Xtrs, ytr);
+  S.model = model;
+  setProgress(85);
+  await sleep(80);
+
+  // Evaluate
+  const ypred = model.predict(Xtes);
+  const metrics = calcMetrics(yte, ypred);
+  S.yte = yte;
+  S.ypred = ypred;
+  setProgress(96);
+  await sleep(80);
+
+  // Render metrics
+  document.getElementById('m-r2').textContent   = metrics.r2.toFixed(4);
+  document.getElementById('m-rmse').textContent = fmtPrice(metrics.rmse);
+  document.getElementById('m-mae').textContent  = fmtPrice(metrics.mae);
+  // MSE is price\u00B2 so display as a plain number (not currency)
+  document.getElementById('m-mse').textContent  = (metrics.mse / 1e9).toFixed(2) + 'B';
+  document.getElementById('metricsRow').classList.remove('hidden');
+
+  // Reveal charts
+  document.getElementById('chartsSection').classList.remove('hidden');
+  renderCharts(clean, yte, ypred, feats, model.coef);
+
+  // Enable predict button
+  S.ran = true;
+  document.getElementById('btnRun').disabled = false;
+  document.getElementById('statusDot').className = 'dot done';
+  document.getElementById('statusTxt').textContent =
+    'Model ready \u2014 R\u00B2\u202F=\u202F' + metrics.r2.toFixed(4) +
+    ' | Trained on ' + clean.length + ' real records';
+  document.getElementById('statusSub').textContent =
+    'Real market data loaded \u2014 enter house details and click Predict Price.';
+  setProgress(100);
+
+  // Auto-predict with default values
+  predictCustom();
+
+  setTimeout(function() {
+    document.querySelectorAll('.fade-in').forEach(function(el) { el.classList.add('vis'); });
+  }, 100);
+}
+
+/* ── Charts ──────────────────────────────────────────────── */
+function renderCharts(raw, yte, ypred, feats, coefs) {
+
+  // ── 3D Scatter: Price vs Area vs Bedrooms ──────────────
+  const condCols = { Excellent: '#10B981', Good: '#14B8A6', Fair: '#F59E0B', Poor: '#EF4444' };
+  const traces3d = ['Excellent', 'Good', 'Fair', 'Poor'].map(function(cond) {
+    const d = raw.filter(function(r) { return r.condition === cond; });
+    return {
+      x: d.map(function(r) { return r.area; }),
+      y: d.map(function(r) { return r.bedrooms; }),
+      z: d.map(function(r) { return r.price / 1000; }),
+      mode: 'markers', type: 'scatter3d', name: cond,
+      marker: { color: condCols[cond], size: 3.5, opacity: 0.75, line: { color: 'rgba(255,255,255,.08)', width: 0.3 } },
+      hovertemplate: '<b>' + cond + '</b><br>Area: %{x} sq ft<br>Beds: %{y}<br>Price: \u20B9%{z:.0f}k<extra></extra>'
+    };
+  });
+  Plotly.newPlot('c3dScatter', traces3d, {
+    paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+    font: { family: 'Outfit,sans-serif', color: '#E8E8F4', size: 10 },
+    margin: { l: 0, r: 0, t: 0, b: 0 }, height: 375,
+    scene: {
+      xaxis: { title: 'Area (sq ft)', gridcolor: 'rgba(255,255,255,.08)', tickfont: { color: '#7777AA', size: 9 }, backgroundcolor: 'rgba(0,0,0,.1)' },
+      yaxis: { title: 'Bedrooms',     gridcolor: 'rgba(255,255,255,.08)', tickfont: { color: '#7777AA', size: 9 }, backgroundcolor: 'rgba(0,0,0,.1)' },
+      zaxis: { title: 'Price (\u20B9k)', gridcolor: 'rgba(255,255,255,.08)', tickfont: { color: '#7777AA', size: 9 }, backgroundcolor: 'rgba(0,0,0,.1)' },
+      bgcolor: 'transparent',
+      camera: { eye: { x: 1.6, y: 1.4, z: 0.9 } }
+    },
+    legend: { bgcolor: 'rgba(0,0,0,.45)', font: { color: '#E8E8F4', size: 9 }, bordercolor: 'rgba(255,255,255,.06)', borderwidth: 1 }
+  }, CFG);
+
+  // ── Actual vs Predicted ────────────────────────────────
+  const mnVal = Math.min.apply(null, yte.concat(ypred)) / 1000;
+  const mxVal = Math.max.apply(null, yte.concat(ypred)) / 1000;
+  Plotly.newPlot('cActPred', [
+    {
+      x: yte.map(function(v) { return v / 1000; }),
+      y: ypred.map(function(v) { return v / 1000; }),
+      mode: 'markers', type: 'scatter',
+      marker: { color: '#6366F1', size: 5, opacity: 0.6, line: { color: 'rgba(255,255,255,.15)', width: 0.5 } },
+      name: 'Predictions',
+      hovertemplate: 'Actual: \u20B9%{x:.0f}k<br>Pred: \u20B9%{y:.0f}k<extra></extra>'
+    },
+    {
+      x: [mnVal, mxVal], y: [mnVal, mxVal],
+      mode: 'lines', type: 'scatter',
+      line: { color: '#EC4899', width: 2, dash: 'dash' },
+      name: 'Perfect fit',
+      hoverinfo: 'skip'
+    }
+  ], Object.assign({}, BL, {
+    height: 375,
+    xaxis: Object.assign({}, BL.xaxis, { title: { text: 'Actual Price (\u20B9000s)', font: { color: '#7777AA', size: 11 } } }),
+    yaxis: Object.assign({}, BL.yaxis, { title: { text: 'Predicted Price (\u20B9000s)', font: { color: '#7777AA', size: 11 } } })
+  }), CFG);
+
+  // ── Feature Importance ─────────────────────────────────
+  const fdata = feats.map(function(f, i) { return { f: f, a: Math.abs(coefs[i]), c: coefs[i] }; })
+                     .sort(function(a, b) { return a.a - b.a; });
+  const fcols = fdata.map(function(_, i) { return 'hsl(' + (200 + i * 25) + ',75%,' + (55 + i * 4) + '%)'; });
+  Plotly.newPlot('cFeatImp', [{
+    x: fdata.map(function(d) { return d.a; }),
+    y: fdata.map(function(d) { return d.f; }),
+    type: 'bar', orientation: 'h',
+    marker: { color: fcols, opacity: 0.9, line: { color: fcols, width: 0.8 } },
+    hovertemplate: '%{y}: |coef|=%{x:,.0f}<extra></extra>'
+  }], Object.assign({}, BL, {
+    height: 290, showlegend: false,
+    margin: { l: 95, r: 12, t: 14, b: 42 },
+    xaxis: Object.assign({}, BL.xaxis, { title: { text: '|Coefficient|', font: { color: '#7777AA', size: 10 } } })
+  }), CFG);
+
+  // ── Residual Distribution ──────────────────────────────
+  const res = yte.map(function(v, i) { return (v - ypred[i]) / 1000; });
+  const mu = mean(res);
+  const sg = std(res);
+  const xs = Array.from({ length: 120 }, function(_, i) { return mu - 4 * sg + i * 8 * sg / 120; });
+  // y1 of the zero-line = normal PDF evaluated at x=0
+  const pdfAtZero = Math.exp(-0.5 * ((0 - mu) / sg) * ((0 - mu) / sg)) / (sg * Math.sqrt(2 * Math.PI));
+  Plotly.newPlot('cResid', [
+    {
+      x: res, type: 'histogram', nbinsx: 35, histnorm: 'probability density',
+      name: 'Residuals',
+      marker: { color: 'rgba(99,102,241,.6)', line: { color: '#6366F1', width: 0.5 } },
+      hovertemplate: 'Residual: \u20B9%{x:.0f}k<extra></extra>'
+    },
+    {
+      x: xs,
+      y: xs.map(function(x) { return Math.exp(-0.5 * ((x - mu) / sg) * ((x - mu) / sg)) / (sg * Math.sqrt(2 * Math.PI)); }),
+      mode: 'lines', type: 'scatter', name: 'Normal fit',
+      line: { color: '#EC4899', width: 2.5 }
+    }
+  ], Object.assign({}, BL, {
+    height: 290,
+    xaxis: Object.assign({}, BL.xaxis, { title: { text: 'Residual (\u20B9000s)', font: { color: '#7777AA', size: 11 } } }),
+    yaxis: Object.assign({}, BL.yaxis, { title: { text: 'Density', font: { color: '#7777AA', size: 11 } } }),
+    shapes: [{
+      type: 'line', x0: 0, x1: 0, y0: 0,
+      y1: pdfAtZero * 1.05,
+      line: { color: '#F59E0B', width: 2, dash: 'dot' }
+    }]
+  }), CFG);
+}
+
+/* ── Custom Prediction ───────────────────────────────────── */
+function predictCustom() {
+  if (!S.ran) { return; }
+  const area   = Number(document.getElementById('iArea').value);
+  const beds   = Number(document.getElementById('iBeds').value);
+  const baths  = Number(document.getElementById('iBaths').value);
+  const age    = Number(document.getElementById('iAge').value);
+  const garage = Number(document.getElementById('iGarage').value);
+  const loc    = document.getElementById('iLoc').value;
+  const cond   = document.getElementById('iCond').value;
+  const condMap = { Poor: 1, Fair: 2, Good: 3, Excellent: 4 };
+  const rawVec = [area, beds, baths, age, garage, condMap[cond], loc === 'Suburban' ? 1 : 0, loc === 'Urban' ? 1 : 0];
+  const scaled = rawVec.map(function(v, j) { return (v - S.scaler.mu[j]) / S.scaler.sg[j]; });
+  const pred   = S.model.predict([scaled])[0];
+  document.getElementById('custPrice').textContent = fmtPrice(pred);
+  document.getElementById('custNote').textContent  =
+    area.toLocaleString('en-IN') + ' sq\u202Fft \u00B7 ' +
+    beds + 'BR/' + baths + 'BA \u00B7 ' + age + 'yr \u00B7 ' + cond + ' \u00B7 ' + loc;
+}
+
+/* ── Scroll reveal ───────────────────────────────────────── */
+const obs = new IntersectionObserver(function(entries) {
+  entries.forEach(function(e) { if (e.isIntersecting) { e.target.classList.add('vis'); } });
+}, { threshold: 0.07 });
+document.querySelectorAll('.fade-in').forEach(function(el) { obs.observe(el); });
+
+/* ── Input interactivity: Enter key + live change ─────────── */
+document.querySelectorAll('.field input, .field select').forEach(function(el) {
+  el.addEventListener('keydown', function(e) { if (e.key === 'Enter') { predictCustom(); } });
+  el.addEventListener('change', predictCustom);
+});
+
+/* ── Predict button click handler ────────────────────────── */
+document.getElementById('btnRun').addEventListener('click', predictCustom);
+
+/* ── Boot ────────────────────────────────────────────────── */
+window.addEventListener('load', function() { setTimeout(runPipeline, 400); });
+</script>
+
+</body>
+</html>
